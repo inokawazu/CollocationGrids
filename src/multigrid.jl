@@ -1,3 +1,11 @@
+"""
+    MultiGrid(g1, g2, ...)
+
+Tensor product of grids of the same scalar type. The first coordinate varies
+fastest in a flattened sample vector. Use [`coordinate_vectors`](@ref) to
+obtain one such vector per axis and [`derivative_matrix`](@ref) with a tuple
+of derivative orders.
+"""
 struct MultiGrid{T, N, V} <: Grid{T}
     grids::V
 end
@@ -31,17 +39,23 @@ function derivative(mg::MultiGrid{T, 3}, I, J, order) where T
     derivative(mg.grids[3], I[3], J[3], order[3])
 end
 
+"""
+    derivative_array_matrix(mg, order)
+
+Return a tensor of derivative matrices of exactly the specified positive
+order. For `d` axes the tensor has `d^order` entries. Order one yields the
+gradient operators; order two yields the Hessian operators, including
+both permutations of each mixed derivative.
+"""
 function derivative_array_matrix(grid::MultiGrid{T, N}, order::Int) where {T, N}
+    order > 0 || throw(DomainError(order, "Derivative tensor order must be positive."))
     derivative_matrix.(Ref(grid), one_hots(N, order))
 end
 
 derivative_matrix(mg::MultiGrid, order::Integer, k::Integer) = derivative_matrix(mg.grids[k], order)
 
-function interpolate(mg::MultiGrid{T, N}, coefs, x) where {T, N}
-    sum(coef * cardinal(mg, J, x) for (J, coef) in zip(eachindex(mg), coefs))
-end
-
 function cardinal(mg::MultiGrid{T, N}, J, x) where {T, N}
+    length(x) == N || throw(DimensionMismatch("Expected $N coordinates."))
     mapreduce(cardinal, *, mg.grids, Tuple(J), x, init=one(T))
 end
 

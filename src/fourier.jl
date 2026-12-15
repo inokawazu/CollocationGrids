@@ -1,5 +1,11 @@
 # FourierGrid 
 
+"""
+    FourierGrid{T}(N)
+
+Periodic collocation on `2N` points `π*j/N` for `j=0:2N-1`. The period
+is `2π`; the right endpoint is omitted. The Nyquist mode is a cosine.
+"""
 struct FourierGrid{T} <: Grid{T}
     N::Int
 
@@ -13,7 +19,7 @@ function fourier_gridpoint(T, i::Integer, N::Integer)::T
     i >= 0 || throw(DomainError(i, "Must be positive."))
     i < 2N || throw(DomainError(i, "Must be less than 2N = $(2N)"))
 
-    return π*i/N
+    return T(π)*i/N
 end
 
 function fourier_cardinal(T, j::Integer, N::Integer, x)
@@ -21,7 +27,7 @@ function fourier_cardinal(T, j::Integer, N::Integer, x)
     xj = fourier_gridpoint(T, j, N)
     c(k) = (k == N || k == -N) ? 2 : 1
 
-    return sum(cos(k * (x - xj)) / c(k) for k in 1:N) / N + 1/(2*N*c(0))
+    return sum(cos(k * (x - xj)) / c(k) for k in 1:N) / N + one(T)/(2*N)
 end
 
 function fourier_derivative(T, i::Integer, j::Integer, N::Integer, order::Integer)::T
@@ -31,24 +37,14 @@ function fourier_derivative(T, i::Integer, j::Integer, N::Integer, order::Intege
         if i == j
             return zero(T)
         else
-            xi = fourier_gridpoint(T, i, N)
-            xj = fourier_gridpoint(T, j, N)
-            return T(
-                     # 0.5 * (-1)^(i-j) * cot((xi-xj)/2) 
-                     0.5 * cos(N * (xi - xj)) * cot((xi-xj)/2) 
-                    )
+            s, c = sincospi(T(i-j)/(2*N))
+            return (-1)^(i+j) * c / (2*s)
         end
     elseif order == 2
         if i == j
-            return T(
-                     -(1+2*N^2)/6
-                    )
+            return -T(1+2*N^2)/6
         else
-            xi = fourier_gridpoint(T, i, N)
-            xj = fourier_gridpoint(T, j, N)
-            return T(
-                     (-1)^(i-j+1)/(2*sin((xi-xj)/2)^2) 
-                    )
+            return (-1)^(i+j+1)/(2*sinpi(T(i-j)/(2*N))^2)
         end
     end
 
@@ -57,9 +53,21 @@ end
 
 gridpoint(fg::FourierGrid{T}, i) where T = fourier_gridpoint(T, i, fg.N)
 cardinal(fg::FourierGrid{T}, j, x) where T = fourier_cardinal(T, j, fg.N, x)
-derivative(fg::FourierGrid{T}, i, j, order) where T = fourier_derivative(T, i, j, fg.N, order)
+function derivative(g::FourierGrid{T}, i, j, order) where T
+    order > 2 && return derivative_matrix(g, order)[i+1, j+1]
+    return fourier_derivative(T, i, j, g.N, order)
+end
 
-domain(_::FourierGrid{T}) where T = (zero(T), T(2pi))
+function derivative_matrix(g::FourierGrid, order::Integer)
+    if order <= 2
+        return [derivative(g, i, j, order) for i in eachindex(g), j in eachindex(g)]
+    end
+    # D1 annihilates the Nyquist cosine, so D1^2 is not D2.
+    even = derivative_matrix(g, 2)^(order ÷ 2)
+    return iseven(order) ? even : even * derivative_matrix(g, 1)
+end
+
+domain(_::FourierGrid{T}) where T = (zero(T), 2*T(π))
 
 Base.eachindex(fg::FourierGrid) = 0:(2*fg.N-1)
 

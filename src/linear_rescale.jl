@@ -6,7 +6,8 @@ struct LinearRescaleGrid{T} <: Grid{T}
     b::T
 
     function LinearRescaleGrid(grid::Grid{T}, a, b) where T
-        a < b || DomainError((a,b), "a and b must satisfy a < b.")
+        isfinite(T(a)) && isfinite(T(b)) && T(a) < T(b) ||
+            throw(DomainError((a,b), "Endpoints must be finite and satisfy a < b."))
         return new{T}(grid, T(a), T(b))
     end
 end
@@ -24,12 +25,29 @@ function cardinal(lrg::LinearRescaleGrid, i, y)
     return cardinal(lrg.grid, i, x)
 end
 
+function interpolate(g::LinearRescaleGrid, coefs, y)
+    x = scalar_linear_rescale(y, g.a, g.b, domain(g.grid)...)
+    return interpolate(g.grid, coefs, x)
+end
+
 function derivative(lrg::LinearRescaleGrid, i, j, order)
     factor = linear_rescale_factor(lrg.a, lrg.b, domain(lrg.grid)...)^order # dx/dy 
     preder = derivative(lrg.grid, i, j, order) # d/dx
     return factor * preder
 end
 
+function derivative_matrix(g::LinearRescaleGrid, order)
+    factor = linear_rescale_factor(g.a, g.b, domain(g.grid)...)
+    return factor^order * derivative_matrix(g.grid, order)
+end
+
+"""
+    linear_rescale(g, a, b)
+
+Map a bounded one-dimensional grid affinely to `[a,b]`, with finite `a < b`.
+Node order and endpoint inclusion are preserved. Derivatives are with
+respect to the new coordinate. For a `FourierGrid`, the new period is `b-a`.
+"""
 function linear_rescale(g::Grid{T}, a::Real, b::Real) where T
     return LinearRescaleGrid(g, a, b)
 end

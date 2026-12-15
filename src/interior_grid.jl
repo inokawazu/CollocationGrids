@@ -1,5 +1,11 @@
 # Interior grid
 
+"""
+    ChebyshevInteriorGrid{T}(N)
+
+N roots of the degree-N Chebyshev polynomial in descending order on `(-1,1)`.
+Labels run from 1 to N. Neither endpoint is sampled.
+"""
 struct ChebyshevInteriorGrid{T} <: Grid{T}
     N::Int
 
@@ -16,17 +22,27 @@ end
 
 gridpoint(ig::ChebyshevInteriorGrid{T}, i) where T = interior_gridpoint(T, i, ig.N)
 
-function interior_cardinal(T, j::Integer, N::Integer, x)
-    t = acos(x)
-    xj = interior_gridpoint(T, j, N)
-    tj = acos(xj)
-    return cos(N*t)*sin(tj)/(N*sin(N*tj)*(cos(t) - cos(tj)))
+# Scale the barycentric terms by the nearest distance to avoid overflow
+# close to a node. At the node itself the weights are exactly one-hot.
+function interior_weights(g::ChebyshevInteriorGrid{T}, x) where T
+    offsets = x .- gridpoints(g)
+    distance = minimum(abs, offsets)
+    iszero(distance) && return T.(iszero.(offsets))
+    weight(k) = (-1)^(k-1) * sinpi(T(2*k-1)/(2*g.N))
+    terms = [weight(k) * (distance / offsets[k]) for k in eachindex(g)]
+    return terms ./ sum(terms)
 end
 
-cardinal(ig::ChebyshevInteriorGrid{T}, j, x) where T = interior_cardinal(T, j, ig.N, x)
+cardinal(g::ChebyshevInteriorGrid, j, x) = interior_weights(g, x)[j]
+
+function interpolate(g::ChebyshevInteriorGrid, coefs, x)
+    length(coefs) == length(g) ||
+        throw(DimensionMismatch("Expected $(length(g)) coefficients, got $(length(coefs))."))
+    return sum(c*w for (c,w) in zip(coefs, interior_weights(g, x)))
+end
 
 function interior_derivative(T, i::Integer, j::Integer, N::Integer, order::Integer)::T
-    # return _interior_gridpoint_derivative(T, i, j, N, Val(order))
+    order >= N && return zero(T)
 
     if order == 0
         return T(i == j)
@@ -54,7 +70,16 @@ function interior_derivative(T, i::Integer, j::Integer, N::Integer, order::Integ
     throw(DomainError(order, "No derivative for this order."))
 end
 
-derivative(ig::ChebyshevInteriorGrid{T}, i, j, order) where T = interior_derivative(T, i, j, ig.N, order)
+function derivative(g::ChebyshevInteriorGrid{T}, i, j, order) where T
+    order > 2 && return derivative_matrix(g, order)[i,j]
+    return interior_derivative(T, i, j, g.N, order)
+end
+
+function derivative_matrix(g::ChebyshevInteriorGrid{T}, order::Integer) where T
+    order >= g.N && return zeros(T, g.N, g.N)
+    order > 2 && return derivative_matrix(g, 1)^order
+    return [derivative(g, i, j, order) for i in eachindex(g), j in eachindex(g)]
+end
 
 Base.eachindex(ig::ChebyshevInteriorGrid) = 1:ig.N
 domain(_::ChebyshevInteriorGrid{T}) where T = (-one(T), one(T))

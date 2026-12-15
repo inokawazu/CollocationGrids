@@ -1,66 +1,53 @@
-# ChebyshevRecombinationGrid - Experimental
+"""
+    ChebyshevRecombinationGrid{T}(N, left, right=left)
 
-struct ChebyshevRecombinationGrid{T, V} <: Grid{T}
+Experimental grid with N interior Lobatto nodes. The degree N+1 interpolant
+satisfies homogeneous `:dirichlet` or `:neumann` conditions at each endpoint.
+"""
+struct ChebyshevRecombinationGrid{T} <: Grid{T}
     N::Int
     bc_left::Symbol
     bc_right::Symbol
-    gridpoints::V
+    grid::ChebyshevLobattoGrid{T}
+    endpoints::Matrix{T}
 
-    function ChebyshevRecombinationGrid{T}(N::Integer, left, right) where T
-        N > 0 || DomainError(N, "N must be greater than zero.")
-        bf(x) = recombi_basis_function(big(T), left, right, N, x)
-        gridpoints = find_zeros(bf, -eps(T)-1, 1+eps(T))
-        filter!(!isone∘abs, gridpoints)
-        gridpoints = T.(gridpoints)
-        V = typeof(gridpoints)
-        return new{T,V}(N, left, right, gridpoints)
-    end
-end
-
-ChebyshevRecombinationGrid{T}(N, leftright) where T = ChebyshevRecombinationGrid{T}(N, leftright, leftright)
-
-Base.eachindex(csb::ChebyshevRecombinationGrid) = eachindex(csb.gridpoints)
-
-domain(::ChebyshevRecombinationGrid{T}) where T = (-one(T), one(T))
-
-gridpoint(csg::ChebyshevRecombinationGrid{T}, i) where T = csg.gridpoints[i]
-
-function basis_function(csg::ChebyshevRecombinationGrid{T}, i, x) where T
-    recombi_basis_function(T, csg.bc_left, csg.bc_right, i, x)
-end
-
-function recombi_basis_function(T, left, right, i, x)
-    if left == right == :dirichlet
-        return iseven(i) ? chebT(i, x) - 1 : chebT(i, x) - x
-    elseif left == right == :neumann
-        return if i == 0
-            one(T)
-        else
-            chebT(i, x) - (i/(i+2))^2 * chebT(i+2, x)
+    function ChebyshevRecombinationGrid{T}(N::Integer, left, right=left) where T
+        N > 0 || throw(DomainError(N, "N must be greater than zero."))
+        grid = ChebyshevLobattoGrid{T}(N+1)
+        # Lobatto nodes run from +1 to -1. Solve the two boundary equations
+        # for the endpoint values as linear combinations of interior data.
+        B = zeros(T, 2, N+2)
+        for (row, i, bc) in ((1, 0, right), (2, N+1, left))
+            if bc == :dirichlet
+                B[row, i+1] = one(T)
+            elseif bc == :neumann
+                B[row, :] = [derivative(grid, i, j, 1) for j in eachindex(grid)]
+            else
+                throw(DomainError(bc, "Expected :dirichlet or :neumann."))
+            end
         end
+        endpoints = B[:, [1, end]] \ (-B[:, 2:end-1])
+        return new{T}(N, left, right, grid, endpoints)
     end
-
-    throw(DomainError((left, right), "No basis functions for provided BCs"))
 end
 
-function cardinal(csg::ChebyshevRecombinationGrid, i, x)
-    phiNp1(x) = basis_function(csg, csg.N, x)
-    xi = gridpoint(csg, i)
-    return phiNp1(x)/(TaylorDiff.derivative(phiNp1, xi, 1)*(x-xi))
+Base.eachindex(g::ChebyshevRecombinationGrid) = 1:g.N
+domain(g::ChebyshevRecombinationGrid) = domain(g.grid)
+gridpoint(g::ChebyshevRecombinationGrid, i) = gridpoint(g.grid, eachindex(g)[i])
+
+function cardinal(g::ChebyshevRecombinationGrid, j, x)
+    return cardinal(g.grid, j, x) +
+           g.endpoints[1,j] * cardinal(g.grid, 0, x) +
+           g.endpoints[2,j] * cardinal(g.grid, g.N+1, x)
 end
 
-function derivative(csg::ChebyshevRecombinationGrid{T}, i, j, order) where T
-    if order >= 0 && i == j
-        phiNp1(x) = basis_function(csg, csg.N, x)
-        xi = gridpoint(csg, i)
-        cj2(x, order) = TaylorDiff.derivative(phiNp1, x, order+1)/((order + 1)*TaylorDiff.derivative(phiNp1, xi, 1))
-        return cj2(xi, order)
-
-    elseif order >= 0 && i != j
-        xi = gridpoint(csg, i)
-        cj(x) = cardinal(csg, j, x)
-        return order == 0 ? cj(xi) : TaylorDiff.derivative(cj, xi, order)
-    end
-    throw(DomainError(order, "No derivative for this order."))
+function derivative_matrix(g::ChebyshevRecombinationGrid, order)
+    # Differentiate on the full grid before restricting to interior rows:
+    # derivatives need not satisfy the original boundary conditions.
+    D = derivative_matrix(g.grid, order)
+    return D[2:end-1, 2:end-1] + D[2:end-1, [1, end]] * g.endpoints
 end
 
+function derivative(g::ChebyshevRecombinationGrid, i, j, order)
+    return derivative_matrix(g, order)[i,j]
+end

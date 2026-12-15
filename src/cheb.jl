@@ -24,7 +24,7 @@ function chebU(n::Integer, x::T) where T
     n == 0 && return one(T)
     n == 1 && return 2x
     
-    v0, v1 = one(T), x
+    v0, v1 = one(T), 2x
     
     while n > 1
         v0, v1 = v1, 2*x*v1-v0

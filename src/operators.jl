@@ -1,6 +1,19 @@
 # Operators
 
+"""
+    coordinate_operators(g)
+
+Diagonal matrix for multiplication by the coordinate, or a tuple of such
+matrices for a `MultiGrid`. Acts on flattened sample vectors.
+"""
 coordinate_operators(grid::Grid) = Diagonal(vec(collect(gridpoints(grid))))
+
+"""
+    coordinate_vectors(g)
+
+Return a coordinate vector in sample order, or one flattened vector per
+axis as a tuple. For instance `x, y = coordinate_vectors(mg)` in 2D.
+"""
 coordinate_vectors(grid::Grid) = vec(collect(gridpoints(grid)))
 
 function coordinate_operators(grid::MultiGrid{T,N}) where {T,N}
@@ -13,7 +26,21 @@ function coordinate_vectors(grid::MultiGrid{T,N}) where {T,N}
     ntuple(i->vec(getindex.(pts, i)), N)
 end
 
+"""
+    function_operator(f, g)
+
+Diagonal multiplication operator with [`function_vector`](@ref) as its
+diagonal. On a `MultiGrid`, `f` takes a single coordinate tuple.
+"""
 function_operator(f::Function, grid::Grid) = Diagonal(vec(f.(gridpoints(grid))))
+
+"""
+    function_vector(f, g)
+
+Sample `f` at every point and return a flat vector. On a `MultiGrid`, use
+`function_vector(p -> p[1]^2 + p[2], mg)` or `function_vector(splat(f), mg)`
+for a two-argument function `f`.
+"""
 function_vector(f::Function, grid::Grid) = vec(f.(gridpoints(grid)))
 
 # Derivative Matrix Data
