@@ -5,37 +5,12 @@ Spectral interpolation and differentiation from nodal values. Start with
 """
 module CollocationGrids
 
-export gridpoints, 
-       gridpoint,
-       domain,
-       eachgridpoint,
-       boundaries,
-       derivative_matrix, 
-       interpolate, 
-       derivative,
-       derivative_array_matrix,
-       cardinal,
-       linear_rescale,
-       translate
+export boundaries, cardinal, coordinate_vectors, derivative, derivative_array_matrix,
+    derivative_matrix, domain, eachgridpoint, gridpoint, gridpoints, interpolate,
+    linear_rescale, translate
 
-export MultiGrid, 
-       Grid,
-       ChebyshevLobattoGrid,
-       ChebyshevInteriorGrid,
-       SemiInfiniteGrid,
-       RationalChebyshevGrid,
-       SincGrid,
-       HermiteGrid,
-       LaguerreGrid,
-       FourierGrid
-
-export coordinate_operators, 
-       coordinate_vectors,
-       function_operator,
-       function_vector
-
-using LinearAlgebra
-using SparseArrays
+export ChebyshevInteriorGrid, ChebyshevLobattoGrid, FourierGrid, Grid, HermiteGrid,
+    LaguerreGrid, MultiGrid, RationalChebyshevGrid, SemiInfiniteGrid, SincGrid
 
 """
     Grid{T}

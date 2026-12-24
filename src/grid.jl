@@ -51,7 +51,7 @@ end
 
 Base.length(g::Grid) = length(eachindex(g))
 Base.size(g::Grid) = size(eachindex(g))
-Base.eltype(g::Grid{T}) where T = T
+Base.eltype(_::Grid{T}) where T = T
 
 """
     boundaries(g)

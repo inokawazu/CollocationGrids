@@ -1,4 +1,5 @@
 # Cheb-Lobbo Grid
+using LinearAlgebra
 
 """
     ChebyshevLobattoGrid{T}(N)

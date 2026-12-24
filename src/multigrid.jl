@@ -1,3 +1,5 @@
+using SparseArrays
+
 """
     MultiGrid(g1, g2, ...)
 

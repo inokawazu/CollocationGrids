@@ -1,14 +1,15 @@
 # LinearRescaleGrid
 
-struct LinearRescaleGrid{T} <: Grid{T}
-    grid::Grid{T}
+struct LinearRescaleGrid{T,G<:Grid{T}} <: Grid{T}
+    grid::G
     a::T
     b::T
 
-    function LinearRescaleGrid(grid::Grid{T}, a, b) where T
-        isfinite(T(a)) && isfinite(T(b)) && T(a) < T(b) ||
-            throw(DomainError((a,b), "Endpoints must be finite and satisfy a < b."))
-        return new{T}(grid, T(a), T(b))
+    function LinearRescaleGrid(grid::G, a, b) where {T,G<:Grid{T}}
+        lo, hi = T(a), T(b)
+        isfinite(lo) && isfinite(hi) && lo < hi ||
+            throw(DomainError((a, b), "Endpoints must be finite and satisfy a < b."))
+        return new{T,G}(grid, lo, hi)
     end
 end
 
